@@ -18,6 +18,15 @@ const RASTRO_MAX := 500
 @export var radio_captura: float = 34.0
 ## Segundos extra antes de arrancar (para escalonar a los perseguidores).
 @export var retraso_extra: float = 0.0
+## Velocidad/aceleración extra cuando va pegado al jugador...
+@export var mult_cerca: float = 1.25
+## ...y cuando se quedó atrás (ver distancia_lejos): así no se le escapa fácil.
+@export var mult_lejos: float = 1.6
+@export var distancia_cerca: float = 120.0
+@export var distancia_lejos: float = 380.0
+@export var mult_giro: float = 1.35
+## Segundos que "adelanta" la posición del jugador para cortarle el paso.
+@export var anticipacion_max: float = 0.7
 
 var vehiculo: Vehicle = null
 var objetivo: Node2D = null
@@ -49,6 +58,9 @@ func iniciar() -> void:
 
 func detener() -> void:
 	persiguiendo = false
+	if vehiculo:
+		vehiculo.mult_velocidad = 1.0
+		vehiculo.mult_giro = 1.0
 
 ## ¿Está pegado al jugador? (lo usa el nivel para decidir si te atraparon)
 func tocando_objetivo() -> bool:
@@ -63,6 +75,7 @@ func _physics_process(delta: float) -> void:
 	if not persiguiendo:
 		return
 	_grabar_rastro()
+	_ajustar_velocidad()
 	_t_meta -= delta
 	if _t_meta <= 0.0:
 		_t_meta = 0.2
@@ -105,11 +118,33 @@ func _veo(punto: Vector2) -> bool:
 	var q := PhysicsRayQueryParameters2D.create(vehiculo.global_position, punto, 1)
 	return vehiculo.get_world_2d().direct_space_state.intersect_ray(q).is_empty()
 
-## Jugador visible -> directo a él. Si no, la miga más reciente que se vea.
+## Más rápido mientras más lejos esté del jugador (alcance), sin pasarse
+## cuando ya lo tiene encima para que se pueda esquivar.
+func _ajustar_velocidad() -> void:
+	var d := vehiculo.global_position.distance_to(objetivo.global_position)
+	var t := clampf(inverse_lerp(distancia_cerca, distancia_lejos, d), 0.0, 1.0)
+	vehiculo.mult_velocidad = lerpf(mult_cerca, mult_lejos, t)
+	vehiculo.mult_giro = mult_giro
+
+## Velocidad actual del jugador (o de su coche).
+func _vel_objetivo() -> Vector2:
+	var v = objetivo.get("current_vehicle")
+	if v is Vehicle:
+		return v.velocity
+	if objetivo is CharacterBody2D:
+		return objetivo.velocity
+	return Vector2.ZERO
+
+## Jugador visible -> hacia donde VA a estar (le corta el paso).
+## Si no, la miga más reciente que se vea.
 func _elegir_meta() -> Vector2:
 	var p := objetivo.global_position
 	if _veo(p):
-		return p
+		var d := vehiculo.global_position.distance_to(p)
+		var mi_vel := maxf(absf(vehiculo.speed), 80.0)
+		var t := minf(d / mi_vel, anticipacion_max)
+		var pred := p + _vel_objetivo() * t
+		return pred if _veo(pred) else p
 	var i := rastro.size() - 1
 	var revisadas := 0
 	while i >= 0 and revisadas < 60:

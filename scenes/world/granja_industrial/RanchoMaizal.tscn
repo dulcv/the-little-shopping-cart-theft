@@ -1034,7 +1034,7 @@ vehicle_data = ExtResource("8_camioneta")
 [node name="Perseguidor3" type="Node2D" parent="."]
 script = ExtResource("9_chaser")
 vehiculo_path = NodePath("../CamionetaPerseguidor3")
-retraso_extra = 3.0
+retraso_extra = 1.5
 
 [node name="Player" parent="." groups=["player"] instance=ExtResource("2_player")]
 position = Vector2(-560, 95)

@@ -41,6 +41,10 @@ var max_hp: int = 100
 var damage_state: int = DamageState.PRISTINE
 ## Velocidad escalar hacia adelante (+ adelante, - reversa)
 var speed: float = 0.0
+## Multiplicadores en tiempo de ejecución (los usa la IA perseguidora sin
+## tocar el VehicleData compartido). 1.0 = normal.
+var mult_velocidad: float = 1.0
+var mult_giro: float = 1.0
 var driver: Node2D = null
 var is_wrecked: bool = false
 ## Color de pintura actualmente aplicado por shader.
@@ -329,7 +333,7 @@ func _read_driver_input() -> Vector2:
 func _drive(delta: float, throttle: float, steer: float) -> void:
 	if vehicle_data == null:
 		return
-	var max_fwd := vehicle_data.max_speed
+	var max_fwd := vehicle_data.max_speed * mult_velocidad
 	var max_rev := vehicle_data.reverse_speed
 	if damage_state == DamageState.CRITICAL:
 		max_fwd *= vehicle_data.critical_speed_mult
@@ -344,7 +348,7 @@ func _drive(delta: float, throttle: float, steer: float) -> void:
 	elif throttle < 0.0:
 		target = throttle * max_rev
 
-	var rate := vehicle_data.accel if throttle != 0.0 else vehicle_data.brake
+	var rate := vehicle_data.accel * mult_velocidad if throttle != 0.0 else vehicle_data.brake
 	speed = move_toward(speed, target, rate * delta)
 
 	# Freno de mano: aparcado o destruido = clavado, nadie lo empuja.
@@ -359,7 +363,7 @@ func _drive(delta: float, throttle: float, steer: float) -> void:
 	if absf(speed) > 5.0:
 		var dir_sign := 1.0 if speed > 0.0 else -1.0
 		var speed_factor := clampf(absf(speed) / max_fwd, 0.25, 1.0)
-		rotation += steer * vehicle_data.turn_speed * speed_factor * dir_sign * delta
+		rotation += steer * vehicle_data.turn_speed * mult_giro * speed_factor * dir_sign * delta
 
 	var forward := Vector2.RIGHT.rotated(rotation)
 	var desired := forward * speed

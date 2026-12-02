@@ -8,8 +8,8 @@ extends Node2D
 ## Si una camioneta te alcanza, la escena se recarga desde la bodega
 ## (CaseManager conserva las pistas, así que no repites todo).
 
-const TIEMPO_CAPTURA := 1.5
-const RETRASO_PERSEGUIDORES := 2.0
+const TIEMPO_CAPTURA := 1.0
+const RETRASO_PERSEGUIDORES := 1.2
 
 @onready var player: CharacterBody2D = $Player
 @onready var hud := $ExpedienteHUD
