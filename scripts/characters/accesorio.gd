@@ -64,9 +64,68 @@ func _actualizar() -> void:
 		visible = not solo_de_lado
 		flip_h = false
 		position = abajo + Vector2(0, bob)
-	elif anim == "die":
-		visible = false
 	else:
-		visible = true
+		# Vista de lado (idle, walk, attack, damage, die...): sigue a la cabeza
+		# midiendo dónde está la cresta en el cuadro actual respecto al idle.
+		# Así encaja también en cuadros más anchos (attack) o tirado (die).
+		var d = _desplazamiento_cabeza()
+		if d == null:
+			d = Vector2(0, bob)
+		# Lo del cuello (cadena, lentes) no tiene sentido con el pollo tirado.
+		visible = not (solo_de_lado and anim == "die")
 		flip_h = _padre.flip_h
-		position = Vector2(-lado.x if flip_h else lado.x, lado.y + bob)
+		var x: float = lado.x + d.x
+		position = Vector2(-x if flip_h else x, lado.y + d.y)
+
+## --- Seguimiento de la cabeza por cuadro -----------------------------------
+
+## Caché compartida: textura del cuadro -> posición de la cresta (o null).
+static var _cache_cresta := {}
+
+## Diferencia entre la cresta del cuadro actual y la del primer cuadro de
+## "idle" (la pose para la que están medidos los offsets). null si no se puede.
+func _desplazamiento_cabeza():
+	var frames := _padre.sprite_frames
+	if frames == null or not frames.has_animation(_padre.animation) \
+			or not frames.has_animation(&"idle"):
+		return null
+	if _padre.frame >= frames.get_frame_count(_padre.animation):
+		return null
+	var base = _cresta(frames.get_frame_texture(&"idle", 0))
+	var actual = _cresta(frames.get_frame_texture(_padre.animation, _padre.frame))
+	if base == null or actual == null:
+		return null
+	return (actual - base).round()
+
+## Centro (x) y borde superior (y) de la cresta roja, relativo al centro del
+## cuadro. Se calcula una vez por textura.
+static func _cresta(tex: Texture2D):
+	if tex == null:
+		return null
+	if _cache_cresta.has(tex):
+		return _cache_cresta[tex]
+	var res = null
+	var img := tex.get_image()
+	if img != null:
+		if img.is_compressed():
+			img.decompress()
+		var w := img.get_width()
+		var h := img.get_height()
+		var arriba_y := -1
+		var suma_x := 0.0
+		var n := 0
+		for y in h:
+			for x in w:
+				var c := img.get_pixel(x, y)
+				if c.a > 0.5 and c.r > 0.47 and c.g < 0.32 and c.b < 0.32:
+					if arriba_y == -1:
+						arriba_y = y
+					if y <= arriba_y + 1:
+						suma_x += x
+						n += 1
+			if arriba_y != -1 and y > arriba_y + 1:
+				break
+		if n > 0:
+			res = Vector2(suma_x / n - w / 2.0, arriba_y - h / 2.0)
+	_cache_cresta[tex] = res
+	return res

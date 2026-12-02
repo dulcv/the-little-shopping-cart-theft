@@ -42,6 +42,7 @@ var _timer: float = 0.0
 var _charge_dir: Vector2 = Vector2.RIGHT
 var _target: Node2D = null
 var _dano_ventana: int = 0
+var _tw_flash: Tween
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 
@@ -143,8 +144,14 @@ func _cambiar_estado(nuevo: Estado) -> void:
 			sprite.play(&"attack")
 			_lluvia_de_maiz()
 		Estado.MUERTO:
+			if _tw_flash:
+				_tw_flash.kill()
 			sprite.modulate = Color(0.6, 0.6, 0.6)
-			sprite.stop()
+			# Cae tirado: reproduce "die" y se queda en el último cuadro.
+			# (El accesorio sigue a la cabeza cuadro por cuadro.)
+			sprite.play(&"die")
+			if not sprite.frame_changed.is_connected(_quedarse_tirado):
+				sprite.frame_changed.connect(_quedarse_tirado)
 
 func es_vulnerable() -> bool:
 	return estado == Estado.ATURDIDO or estado == Estado.CACAREO
@@ -201,6 +208,16 @@ func _mirar(dir: Vector2) -> void:
 		sprite.flip_h = dir.x < 0.0
 
 func _flash() -> void:
-	var tw := create_tween()
-	tw.tween_property(sprite, "modulate", Color.WHITE, 0.05)
-	tw.tween_property(sprite, "modulate", COLOR_VULNERABLE, 0.1)
+	if _tw_flash:
+		_tw_flash.kill()
+	_tw_flash = create_tween()
+	_tw_flash.tween_property(sprite, "modulate", Color.WHITE, 0.05)
+	_tw_flash.tween_property(sprite, "modulate", COLOR_VULNERABLE, 0.1)
+
+## "die" está en loop en los SpriteFrames compartidos: lo pausamos al llegar
+## al último cuadro para que no se vuelva a levantar.
+func _quedarse_tirado() -> void:
+	if sprite.animation != &"die":
+		return
+	if sprite.frame >= sprite.sprite_frames.get_frame_count(&"die") - 1:
+		sprite.pause()
